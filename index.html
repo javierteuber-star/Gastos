@@ -163,6 +163,15 @@
   .cal-dia.vacio-dia{visibility:hidden;}
   .cal-leyenda{display:flex;align-items:center;gap:8px;font-size:11px;color:var(--muted);margin-top:10px;}
   .cal-leyenda i{display:block;height:8px;flex:0 1 140px;border-radius:4px;background:linear-gradient(90deg,rgba(239,83,80,.08),rgba(239,83,80,.85));}
+  .multi{position:relative;flex:1;min-width:0;}
+  .multi-btn{width:100%;text-align:left;border:1px solid var(--line);border-radius:10px;padding:9px 28px 9px 12px;font-size:14px;background:var(--card2);color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;position:relative;cursor:pointer;}
+  .multi-btn:after{content:"▾";position:absolute;right:10px;top:50%;transform:translateY(-50%);color:var(--muted);}
+  .multi-pop{position:absolute;z-index:20;top:calc(100% + 6px);left:0;min-width:100%;width:max-content;max-width:280px;background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:6px;box-shadow:0 10px 30px rgba(0,0,0,.45);}
+  .multi-pop label{display:flex;align-items:center;gap:10px;padding:8px 8px;font-size:14px;color:var(--ink);border-radius:8px;cursor:pointer;}
+  .multi-pop label small{color:var(--muted);margin-left:auto;padding-left:10px;}
+  .multi-pop input{accent-color:var(--accent);width:17px;height:17px;}
+  .multi-pop .acc{display:flex;gap:6px;padding:4px 4px 6px;border-bottom:1px solid var(--line);margin-bottom:4px;}
+  .multi-pop .acc button{flex:1;border:none;background:none;color:var(--accent);font-size:12px;font-weight:700;padding:4px;cursor:pointer;}
   .cal-det{margin-top:12px;border-top:1px solid var(--line);padding-top:10px;}
   .cal-det .fut-item .m{color:var(--ink);}
   .tabbar{position:fixed;left:0;right:0;bottom:0;z-index:90;display:flex;justify-content:center;gap:8px;padding:8px 16px calc(8px + env(safe-area-inset-bottom,0px));background:rgba(14,20,32,.82);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border-top:1px solid var(--line);}
@@ -227,7 +236,7 @@
   <div class="panel" id="panelCal">
     <h3>Calendario del mes</h3>
     <div class="filtros">
-      <select id="calOrigen"><option value="">Todos los orígenes</option></select>
+      <div class="multi" id="calOrigenWrap"><button type="button" class="multi-btn" id="calOrigenBtn">Orígenes</button><div class="multi-pop" id="calOrigen" hidden></div></div>
       <select id="calCat"><option value="">Todas las categorías</option></select>
     </div>
     <div id="calCuerpo"><div class="vacio">Cargando...</div></div>
@@ -952,8 +961,8 @@ document.getElementById("pregForm").addEventListener("submit",function(e){ e.pre
 // ---- Calendario del mes: gasto por día según fecha de compra ----
 // Usa getPagosMultiple del mes elegido y los 2 siguientes (las compras con tarjeta se pagan después).
 // Cada compra se cuenta una vez, completa, el día en que se hizo. Sin Manuales ni Arriendo.
-var CAL_EXCLUIR=["Manuales","Arriendo"];
-var calCompras=[], calDiaSel=0, calOrigenVal="", calCatVal="", calCargaId=0;
+var CAL_APAGADOS=["Manuales","Arriendo"]; // aparecen en el filtro, desmarcados por defecto
+var calCompras=[], calDiaSel=0, calOrigenOff=null, calCatVal="", calCargaId=0;
 function fechaLocal(f){
   if(!f) return null;
   if(f instanceof Date) return f;
@@ -972,21 +981,24 @@ async function cargarCalendario(){
     if(id!==calCargaId) return;
     if(!r||!r.ok||!r.data) throw new Error((r&&r.error)||"sin datos");
     var vistos={};
+    var ini=new Date(anioActual,mesActual-1,1), nd=new Date(anioActual,mesActual,0).getDate();
     Object.values(r.data).forEach(function(pagos){
       (pagos||[]).forEach(function(p){
-        if(CAL_EXCLUIR.indexOf(p.origen)!==-1) return;
-        var f=fechaLocal(p.fecha||p.fechaCompra);
-        if(!f||f.getFullYear()!==anioActual||f.getMonth()!==mesActual-1) return;
+        if(p.origen==="Arriendo") return;
+        var f=fechaLocal(p.fecha||p.fechaCompra); if(!f) return;
         var nc=p.cuotas||1, num=p.cuotaNum||1;
-        var monto=p.monto; // valor de una cuota (lo que pesa en el mes)
-        if(nc>1){
-          // una compra en cuotas aparece una vez por mes de pago: contarla solo una vez
-          var k=[p.origen,f.getDate(),p.categoria,p.comentario,nc,Math.round(Math.abs(monto))].join("|");
-          if(vistos[k]) return; vistos[k]=1;
-        }
-        calCompras.push({dia:f.getDate(),monto:monto,categoria:p.categoria||"Otros",origen:p.origen||"",comentario:p.comentario||"",cuotas:nc});
+        // Cuota n de una compra cae n-1 meses después de la compra, el mismo día del mes
+        var dm=(ini.getFullYear()-f.getFullYear())*12+(ini.getMonth()-f.getMonth());
+        if(nc>1&&p.cuotaNum){ if(dm!==num-1) return; }
+        else if(dm!==0) return;
+        var dia=Math.min(f.getDate(),nd);
+        var k=[p.origen,f.toDateString(),p.categoria,p.comentario,nc,num,Math.round(Math.abs(p.monto))].join("|");
+        if(nc>1){ if(vistos[k]) return; vistos[k]=1; }
+        calCompras.push({dia:dia,monto:p.monto,categoria:p.categoria||"Otros",origen:p.origen||"",comentario:p.comentario||"",cuotas:nc,cuotaNum:num,anterior:dm>0});
       });
     });
+    var arr=(datosMes&&datosMes.totales&&datosMes.totales["Arriendo"])||0;
+    if(arr>0) calCompras.push({dia:1,monto:arr,categoria:"Arriendo",origen:"Arriendo",comentario:"Arriendo",cuotas:1,cuotaNum:1,anterior:false});
     renderCalendario();
   }catch(e){
     if(id!==calCargaId) return;
@@ -996,13 +1008,18 @@ async function cargarCalendario(){
 }
 function renderCalendario(){
   var selO=document.getElementById("calOrigen"), selC=document.getElementById("calCat");
+  var sumO={}; calCompras.forEach(function(c){ sumO[c.origen]=(sumO[c.origen]||0)+c.monto; });
   var origs=[...new Set(calCompras.map(function(c){return c.origen;}).filter(Boolean))].sort();
   var cats=[...new Set(calCompras.map(function(c){return c.categoria;}))].sort();
-  if(calOrigenVal&&origs.indexOf(calOrigenVal)===-1) calOrigenVal="";
+  if(!calOrigenOff){ calOrigenOff={}; CAL_APAGADOS.forEach(function(o){ calOrigenOff[o]=1; }); }
   if(calCatVal&&cats.indexOf(calCatVal)===-1) calCatVal="";
-  selO.innerHTML="<option value=''>Todos los orígenes</option>"+origs.map(function(o){return "<option"+(o===calOrigenVal?" selected":"")+">"+o+"</option>";}).join("");
+  var marcados=origs.filter(function(o){return !calOrigenOff[o];});
+  if(!selO.contains(document.activeElement)||!selO.innerHTML){
+    selO.innerHTML='<div class="acc"><button type="button" data-todos="1">Marcar todos</button><button type="button" data-todos="0">Ninguno</button></div>'+origs.map(function(o){return '<label><input type="checkbox" value="'+o+'"'+(calOrigenOff[o]?"":" checked")+'>'+o+'<small>'+fmtCorto(sumO[o]||0)+'</small></label>';}).join("");
+  }
+  document.getElementById("calOrigenBtn").textContent=marcados.length===origs.length?"Todos los orígenes":marcados.length===1?marcados[0]:marcados.length+" de "+origs.length+" orígenes";
   selC.innerHTML="<option value=''>Todas las categorías</option>"+cats.map(function(c){return "<option"+(c===calCatVal?" selected":"")+">"+c+"</option>";}).join("");
-  var lista=calCompras.filter(function(c){return (!calOrigenVal||c.origen===calOrigenVal)&&(!calCatVal||c.categoria===calCatVal);});
+  var lista=calCompras.filter(function(c){return !calOrigenOff[c.origen]&&(!calCatVal||c.categoria===calCatVal);});
   var nd=new Date(anioActual,mesActual,0).getDate();
   var dia=new Array(nd+1).fill(0);
   lista.forEach(function(c){ dia[c.dia]+=c.monto; });
@@ -1020,7 +1037,7 @@ function renderCalendario(){
     h+='<button type="button" class="'+cls+'" data-dia="'+d+'" style="'+est+'"><span class="n"'+(a>0.55?' style="color:#fff"':'')+'>'+d+'</span><span class="v">'+(v?fmtCorto(v):"–")+'</span></button>';
   }
   h+='</div><div class="cal-leyenda">$0<i></i>'+fmtCorto(max)+'</div>';
-  h+='<div class="fut-nota">Por fecha de compra, sin Manuales ni Arriendo. Las compras en cuotas cuentan solo el valor de una cuota. Los últimos días del mes se completan cuando llega el próximo estado de cuenta.</div>';
+  h+='<div class="fut-nota">Por fecha de compra. Las compras en cuotas cuentan el valor de una cuota, y las cuotas de compras anteriores caen el mismo día del mes en que compraste. Manuales y Arriendo (día 1) se suman marcándolos en Orígenes. Los últimos días del mes se completan cuando llega el próximo estado de cuenta.</div>';
   var detDia=calDiaSel||0, det;
   if(detDia){
     det=lista.filter(function(c){return c.dia===detDia;}).sort(function(x,y){return y.monto-x.monto;});
@@ -1028,7 +1045,7 @@ function renderCalendario(){
     if(!det.length) h+='<div class="fut-item"><span>Sin compras este día.</span></div>';
     det.forEach(function(c){
       var nom=(c.comentario||c.categoria).slice(0,34);
-      h+='<div class="fut-item"><span>'+nom+'<span class="cat-tag">'+c.categoria+' · '+c.origen+(c.cuotas>1?' · cuota de '+c.cuotas:'')+'</span></span><span class="m">'+fmt(c.monto)+'</span></div>';
+      h+='<div class="fut-item"><span>'+nom+'<span class="cat-tag">'+c.categoria+' · '+c.origen+(c.cuotas>1?' · cuota '+(c.cuotaNum||1)+' de '+c.cuotas:'')+'</span></span><span class="m">'+fmt(c.monto)+'</span></div>';
     });
     h+='</div>';
   } else {
@@ -1053,7 +1070,19 @@ document.getElementById("calCuerpo").addEventListener("click",function(e){
   var d=parseInt(b.getAttribute("data-dia"));
   calDiaSel=(calDiaSel===d)?0:d; renderCalendario();
 });
-document.getElementById("calOrigen").addEventListener("change",function(){ calOrigenVal=this.value; calDiaSel=0; renderCalendario(); });
+document.getElementById("calOrigenBtn").addEventListener("click",function(e){ e.stopPropagation(); var p=document.getElementById("calOrigen"); p.hidden=!p.hidden; });
+document.getElementById("calOrigen").addEventListener("click",function(e){
+  e.stopPropagation();
+  var b=e.target.closest("[data-todos]"); if(!b) return;
+  var on=b.getAttribute("data-todos")==="1";
+  this.querySelectorAll("input").forEach(function(i){ i.checked=on; if(on) delete calOrigenOff[i.value]; else calOrigenOff[i.value]=1; });
+  calDiaSel=0; renderCalendario();
+});
+document.getElementById("calOrigen").addEventListener("change",function(e){
+  var i=e.target; if(i.checked) delete calOrigenOff[i.value]; else calOrigenOff[i.value]=1;
+  calDiaSel=0; renderCalendario();
+});
+document.addEventListener("click",function(e){ var p=document.getElementById("calOrigen"); if(!p.hidden&&!e.target.closest("#calOrigenWrap")) p.hidden=true; });
 document.getElementById("calCat").addEventListener("change",function(){ calCatVal=this.value; calDiaSel=0; renderCalendario(); });
 
 document.getElementById("tabbar").addEventListener("click",function(e){
