@@ -978,7 +978,7 @@ async function cargarCalendario(){
         var f=fechaLocal(p.fecha||p.fechaCompra);
         if(!f||f.getFullYear()!==anioActual||f.getMonth()!==mesActual-1) return;
         var nc=p.cuotas||1, num=p.cuotaNum||1;
-        var monto=p.montoTotal?Math.abs(p.montoTotal)*(p.monto<0?-1:1):p.monto*nc;
+        var monto=p.monto; // valor de una cuota (lo que pesa en el mes)
         if(nc>1){
           // una compra en cuotas aparece una vez por mes de pago: contarla solo una vez
           var k=[p.origen,f.getDate(),p.categoria,p.comentario,nc,Math.round(Math.abs(monto))].join("|");
@@ -1020,7 +1020,7 @@ function renderCalendario(){
     h+='<button type="button" class="'+cls+'" data-dia="'+d+'" style="'+est+'"><span class="n"'+(a>0.55?' style="color:#fff"':'')+'>'+d+'</span><span class="v">'+(v?fmtCorto(v):"–")+'</span></button>';
   }
   h+='</div><div class="cal-leyenda">$0<i></i>'+fmtCorto(max)+'</div>';
-  h+='<div class="fut-nota">Por fecha de compra, sin Manuales ni Arriendo. Las compras en cuotas cuentan completas el día que compraste. Los últimos días del mes se completan cuando llega el próximo estado de cuenta.</div>';
+  h+='<div class="fut-nota">Por fecha de compra, sin Manuales ni Arriendo. Las compras en cuotas cuentan solo el valor de una cuota. Los últimos días del mes se completan cuando llega el próximo estado de cuenta.</div>';
   var detDia=calDiaSel||0, det;
   if(detDia){
     det=lista.filter(function(c){return c.dia===detDia;}).sort(function(x,y){return y.monto-x.monto;});
@@ -1028,7 +1028,7 @@ function renderCalendario(){
     if(!det.length) h+='<div class="fut-item"><span>Sin compras este día.</span></div>';
     det.forEach(function(c){
       var nom=(c.comentario||c.categoria).slice(0,34);
-      h+='<div class="fut-item"><span>'+nom+'<span class="cat-tag">'+c.categoria+' · '+c.origen+(c.cuotas>1?' · '+c.cuotas+' cuotas':'')+'</span></span><span class="m">'+fmt(c.monto)+'</span></div>';
+      h+='<div class="fut-item"><span>'+nom+'<span class="cat-tag">'+c.categoria+' · '+c.origen+(c.cuotas>1?' · cuota de '+c.cuotas:'')+'</span></span><span class="m">'+fmt(c.monto)+'</span></div>';
     });
     h+='</div>';
   } else {
