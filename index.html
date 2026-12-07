@@ -148,6 +148,7 @@
   .meses-grid button{background:var(--card);border:1px solid var(--line);border-radius:12px;color:var(--ink);padding:15px 0;font-size:14px;font-weight:600;cursor:pointer;}
   .meses-grid button.actual{background:rgba(79,195,247,.15);border-color:var(--accent);color:var(--accent);}
   /* Calendario del mes */
+  .cal-sub{font-size:12px;color:var(--muted);margin:-4px 0 12px;line-height:1.4;}
   .cal-res{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:14px 0 12px;}
   .cal-res div{background:rgba(29,39,56,.6);border:1px solid var(--line);border-radius:12px;padding:10px;min-width:0;}
   .cal-res span{display:block;font-size:10px;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);font-weight:700;}
@@ -234,7 +235,8 @@
 </main>
 <main id="vistaCal" hidden>
   <div class="panel" id="panelCal">
-    <h3>Calendario del mes</h3>
+    <h3>Calendario de compras</h3>
+    <div class="cal-sub" id="calSub"></div>
     <div class="filtros">
       <div class="multi" id="calOrigenWrap"><button type="button" class="multi-btn" id="calOrigenBtn">Orígenes</button><div class="multi-pop" id="calOrigen" hidden></div></div>
       <select id="calCat"><option value="">Todas las categorías</option></select>
@@ -244,7 +246,7 @@
 </main>
 <nav class="tabbar" id="tabbar">
   <button type="button" class="activo" data-vista="vistaResumen"><span class="ic">▤</span>Resumen</button>
-  <button type="button" data-vista="vistaCal"><span class="ic">▦</span>Calendario</button>
+  <button type="button" data-vista="vistaCal"><span class="ic">▦</span>Compras</button>
 </nav>
 <div class="modal-bg" id="modalBg">
   <div class="modal">
@@ -1007,6 +1009,8 @@ async function cargarCalendario(){
   }
 }
 function renderCalendario(){
+  var prev=new Date(anioActual,mesActual-2,1);
+  document.getElementById("calSub").textContent="Por día en que compraste. Lo que pagas en "+MESES[mesActual-1].toLowerCase()+" "+anioActual+" está en el calendario de "+MESES[prev.getMonth()].toLowerCase()+" "+prev.getFullYear()+".";
   var selO=document.getElementById("calOrigen"), selC=document.getElementById("calCat");
   var sumO={}; calCompras.forEach(function(c){ sumO[c.origen]=(sumO[c.origen]||0)+c.monto; });
   var origs=[...new Set(calCompras.map(function(c){return c.origen;}).filter(Boolean))].sort();
